@@ -10,7 +10,9 @@ from bisect import bisect_right
 # capacity DP, the value DP and meet-in-the-middle are all exact, and the
 # all-fit shortcut is exact because taking every usable item is feasible
 # and nothing outside the usable set can be taken. Nothing here reads the
-# clock, the environment or any randomness, and every loop runs in a fixed
+# clock or any randomness, and the only environment reads are the
+# input/output directory variables resolved by _resolve_dirs below; every
+# loop runs in a fixed
 # order fixed by the input, so two runs over the same file write identical
 # bytes. Items of value zero are dropped before solving: they add weight
 # and no value, so no optimal answer ever needs one. Items heavier than
@@ -21,6 +23,23 @@ from bisect import bisect_right
 # value) first, so the scanned range stays short while the running total
 # is still below the cap. Sorting is by the input numbers only, so the
 # result does not depend on the original item order either.
+
+
+# Directory resolution for the file-in/file-out mounts.
+#
+# The server's container mounts the single input file at /input and
+# expects the answer at /output, but the kit's grade-local process
+# driver does not create those root directories: it passes the real
+# host directories through MAKEFUN_INPUT_DIR and MAKEFUN_OUTPUT_DIR.
+# Resolve the directories from those variables, falling back to the
+# container paths /input and /output when they are unset or empty, so
+# the same program works under both drivers. The variables only name
+# directories; they change nothing about the solving, which stays
+# deterministic for a given input file and environment.
+def _resolve_dirs():
+    input_dir = os.environ.get("MAKEFUN_INPUT_DIR") or "/input"
+    output_dir = os.environ.get("MAKEFUN_OUTPUT_DIR") or "/output"
+    return input_dir, output_dir
 
 
 def cap_dp(items, cap):
@@ -136,8 +155,9 @@ def solve_case(items, cap, total_w, total_v):
 
 
 def main():
-    names = os.listdir("/input")
-    in_path = "/input/" + names[0]
+    input_dir, output_dir = _resolve_dirs()
+    names = os.listdir(input_dir)
+    in_path = os.path.join(input_dir, names[0])
     stem = names[0][:-3] if names[0].endswith(".in") else names[0]
     with open(in_path, "rb") as fh:
         data = fh.read()
@@ -159,8 +179,8 @@ def main():
                 total_w += wt
                 total_v += val
         answers.append(str(solve_case(items, cap, total_w, total_v)))
-    os.makedirs("/output", exist_ok=True)
-    with open("/output/" + stem + ".out", "w") as fh:
+    os.makedirs(output_dir, exist_ok=True)
+    with open(os.path.join(output_dir, stem + ".out"), "w") as fh:
         fh.write("\n".join(answers) + "\n")
 
 
